@@ -15,6 +15,8 @@ updates:
       prefix: 'ci: update actions'
   - package-ecosystem: pip
     directory: /
+    # Keep supported versions when a release fits the declared range.
+    versioning-strategy: increase-if-necessary
     schedule:
       interval: weekly
       day: monday
