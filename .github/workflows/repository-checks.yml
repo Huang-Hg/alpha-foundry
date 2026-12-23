@@ -43,7 +43,13 @@ jobs:
       - name: Install static tooling and build dependencies
         run: |
           python -m pip install --upgrade 'pip>=25.1'
-          python -m pip install 'pre-commit>=4.3,<5' 'numpy>=2.0'
+          python -m pip install 'pre-commit>=4.3,<5' --group client
+      - name: Resolve dependency groups for each CUDA major
+        run: |
+          for cuda in cuda12 cuda13; do
+            python -m pip install --dry-run --ignore-installed --only-binary=:all: \
+              --group mining --group monitor --group "$cuda"
+          done
       - name: Check tracked files without running Foundry
         run: python -m pre_commit run --all-files --show-diff-on-failure
       - name: Extract native build commands from README

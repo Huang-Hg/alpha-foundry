@@ -14,7 +14,13 @@ python -m pip install 'pre-commit>=4.3,<5'
 python -m pre_commit run --all-files
 ```
 
-CI also compiles the C++ extensions from the root `README.md` build block and verifies `data/SHA256SUMS` and `guides/benchmarks/**/summary.json`.
+CI builds the C++ extensions from the root `README.md` commands using NumPy from the `client` group. It also verifies `data/SHA256SUMS` and `guides/benchmarks/**/summary.json`.
+
+## Python dependency changes
+
+Explain which feature, compatibility fix or security advisory requires a higher minimum version. Check the proposed range against the environments in the relevant benchmark reports.
+
+On Linux with Python 3.13, CI resolves `mining` (including `runtime` and `client`) and `monitor` once per CuPy group, keeping `cuda12` and `cuda13` separate. This checks wheel availability and dependency constraints. It does not run Foundry, check GPU drivers or reproduce numerical results.
 
 ## Repository hygiene
 
