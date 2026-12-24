@@ -27,7 +27,7 @@ Local computation runs on Linux, Windows WSL2, or cloud Linux notebooks. Apple S
 Use Python 3.12 or 3.13 with development headers and `pip>=25.1` for [pyproject.toml](pyproject.toml) dependency groups.
 
 - Linux / WSL2 requires `python3-dev` and `g++` with C++17 and OpenMP (`libgomp`).
-- On Apple Silicon, use native arm64 Python 3.13, Apple Clang from Xcode Command Line Tools (`xcode-select --install`) and Homebrew OpenMP (`brew install libomp`). Set `backend="cpu"` in the example above. The macOS CI job runs both target and order backtests on the bundled US equity sample.
+- On Apple Silicon, use native arm64 Python 3.13, Apple Clang from Xcode Command Line Tools (`xcode-select --install`) and Homebrew OpenMP (`brew install libomp`). Set `backend="cpu"` in the example above. macOS CI runs target backtests on the bundled US equity sample and order backtests on the crypto spot sample. Equity orders require [market-bars-v2 data and execution rules](guides/data.md).
 
 ```bash
 python3 -m venv .venv

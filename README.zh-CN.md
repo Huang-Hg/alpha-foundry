@@ -27,7 +27,7 @@ with foundry.open(backend="cuda") as session:
 计算节点需要 Python 3.12 或 3.13 及对应头文件，使用 `pip>=25.1` 安装 [pyproject.toml](pyproject.toml) 中的依赖组。
 
 - Linux / WSL2 需要 `python3-dev` 和支持 C++17 与 OpenMP（`libgomp`）的 `g++`。
-- Apple Silicon Mac 使用原生 arm64 Python 3.13、Xcode 命令行工具提供的 Apple Clang（`xcode-select --install`）和 Homebrew OpenMP（`brew install libomp`）。运行上方示例时设为 `backend="cpu"`。macOS CI 使用内置美股样本执行目标仓位和订单账户两种回测。
+- Apple Silicon Mac 使用原生 arm64 Python 3.13、Xcode 命令行工具提供的 Apple Clang（`xcode-select --install`）和 Homebrew OpenMP（`brew install libomp`）。运行上方示例时设为 `backend="cpu"`。macOS CI 使用内置美股样本回测目标仓位，使用加密现货样本回测订单账户。股票订单需要 [market-bars-v2 数据和执行规则](guides/data.zh-CN.md)。
 
 ```bash
 python3 -m venv .venv

@@ -82,7 +82,7 @@ jobs:
           if not commands.strip():
               raise SystemExit('Empty native build block')
           subprocess.run(['bash', '-euo', 'pipefail'], input=commands, text=True, check=True)
-      - name: Backtest US equity targets and orders
+      - name: Backtest US equity targets and crypto spot orders
         if: runner.os == 'macOS'
         run: |
           python - <<'PY'
@@ -94,8 +94,9 @@ jobs:
 
           if platform.machine() != 'arm64':
               raise SystemExit('Expected native Apple Silicon Python')
-          for model in ('targets', 'orders'):
-              with foundry.open(backend='cpu', market='us_equity',
+          # Equity orders require market-bars-v2 rules absent from the daily equity sample.
+          for market, model in (('us_equity', 'targets'), ('crypto_spot', 'orders')):
+              with foundry.open(backend='cpu', market=market,
                                 cpu=foundry.CPU(workers=2),
                                 account=foundry.Account(initial_cash=1_000_000),
                                 execution=foundry.Execution(model=model)) as session:
@@ -109,7 +110,7 @@ jobs:
                       raise SystemExit('Target backtest produced no positions')
                   if model == 'orders' and (m.activity_basis != 'executed_fills' or not m.fills):
                       raise SystemExit('Order backtest produced no fills')
-                  print(f'{model} periods={m.n_periods} exposure={m.exposure} fills={m.fills} '
+                  print(f'{market} {model} periods={m.n_periods} exposure={m.exposure} fills={m.fills} '
                         f'return={m.total_ret} sharpe={m.sharpe}')
           PY
 
