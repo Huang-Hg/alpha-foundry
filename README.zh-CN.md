@@ -22,9 +22,12 @@ with foundry.open(backend="cuda") as session:
 
 ## 安装与构建
 
-本地回测与计算运行在 Linux、Windows WSL2 或云端 Linux Notebook。仅连接远程服务的客户端可直接运行在原生 Windows、macOS 或 Linux 上，无需编译 C++ 扩展或安装行情读取库。
+本地回测与计算运行在 Linux、Windows WSL2 或云端 Linux Notebook。Apple Silicon Mac 提供实验性 CPU 构建。仅连接远程服务的客户端可直接运行在原生 Windows、macOS 或 Linux 上，无需编译 C++ 扩展或安装行情读取库。
 
-计算节点需要 Python 3.12 或 3.13 及对应头文件（`python3-dev`）、支持 C++17 与 OpenMP（`libgomp`）的 `g++`，以及 `pip>=25.1`（用于安装 [pyproject.toml](pyproject.toml) 中的依赖组）：
+计算节点需要 Python 3.12 或 3.13 及对应头文件，使用 `pip>=25.1` 安装 [pyproject.toml](pyproject.toml) 中的依赖组。
+
+- Linux / WSL2 需要 `python3-dev` 和支持 C++17 与 OpenMP（`libgomp`）的 `g++`。
+- Apple Silicon Mac 使用原生 arm64 Python 3.13、Xcode 命令行工具提供的 Apple Clang（`xcode-select --install`）和 Homebrew OpenMP（`brew install libomp`）。运行上方示例时设为 `backend="cpu"`。macOS CI 使用内置美股样本回测目标仓位，使用加密现货样本回测订单账户。股票订单需要 [market-bars-v2 数据和执行规则](guides/data.zh-CN.md)。
 
 ```bash
 python3 -m venv .venv
@@ -36,7 +39,7 @@ python -m pip install --group runtime
 | 环境 | 安装命令 | 安装的第三方包 |
 | --- | --- | --- |
 | 远程客户端（Windows / macOS / Linux） | `python -m pip install --group client` | `numpy`、`jsonschema` |
-| 本地 CPU 回测与研究 | `python -m pip install --group runtime` | `client` + `pandas`、`pyarrow`、`exchange_calendars` |
+| 本地 CPU 回测与研究 | `python -m pip install --group runtime` | `client` + `pandas`、`pyarrow`、`exchange_calendars`，macOS 另装 `psutil` 用于订单回放内存规划 |
 | 终端监控面板（`foundry monitor`） | `python -m pip install --group client --group monitor` | `client` + `rich`（在计算节点上可与 `runtime` 一并安装） |
 | 本地 CUDA 回测与研究 | `python -m pip install --group runtime --group cuda13` | `runtime` + `cupy-cuda13x`（CUDA 12 环境改用 `--group cuda12`） |
 | CUDA 内置 GFlowNet 公式挖掘 | `python -m pip install --group mining --group cuda13` | `runtime` + `torch` + `cupy-cuda13x` |
@@ -54,25 +57,42 @@ python -m pip install --group runtime
 ```bash
 python - <<'PY'
 import subprocess
+import sys
 import sysconfig
 import numpy
 
 suffix = sysconfig.get_config_var("EXT_SUFFIX")
-common = ["g++", "-std=c++17", "-fPIC", "-shared", "-Wall", "-Wextra",
-          "-Wno-unused-parameter", "-Wno-missing-field-initializers",
-          "-I" + sysconfig.get_paths()["include"], "-I" + numpy.get_include(), "-Ifoundry/include"]
+strict = ["-fno-fast-math", "-ffp-contract=off"]
+if sys.platform == "darwin":
+    omp = subprocess.check_output(["brew", "--prefix", "libomp"], text=True).strip()
+    compiler = ["clang++", "-bundle", "-undefined", "dynamic_lookup"]
+    parallel = ["-Xpreprocessor", "-fopenmp", "-I" + omp + "/include"]
+    link = ["-L" + omp + "/lib", "-Wl,-rpath," + omp + "/lib", "-lomp"]
+    native = []
+    account = strict  # Clang ignores the GCC FP pragma in perpetual.cpp.
+elif sys.platform == "linux":
+    compiler = ["g++", "-shared"]
+    parallel = ["-fopenmp"]
+    link = ["-lgomp", "-lm"]
+    native = ["-march=native"]
+    account = ["-ffast-math", "-fno-finite-math-only"]
+else:
+    raise SystemExit("Build on Linux or macOS")
+
+common = compiler + ["-std=c++17", "-fPIC", "-O3", "-Wall", "-Wextra",
+                     "-Wno-unused-parameter", "-Wno-missing-field-initializers",
+                     "-I" + sysconfig.get_paths()["include"], "-I" + numpy.get_include(), "-Ifoundry/include"]
+panel = native + ["-fno-strict-aliasing"] + parallel
 targets = [
-    ("ops/_ops", "ops", ["-O3", "-march=native", "-fno-fast-math", "-ffp-contract=off", "-fno-strict-aliasing", "-fopenmp"],
-     ["ops_ts.cpp", "ops_xs.cpp", "ops_inject_ts.cpp", "module.cpp"]),
-    ("backtest/_bt", "backtest", ["-O3", "-march=native", "-ffast-math", "-fno-finite-math-only", "-fno-strict-aliasing", "-fopenmp"],
-     ["kernel.cpp", "perpetual.cpp", "module.cpp"]),
-    ("backtest/_weights", "backtest", ["-O3"], ["weights.cpp"]),
-    ("backtest/_orders", "backtest", ["-O3", "-fno-fast-math", "-ffp-contract=off", "-fopenmp"], ["orders_module.cpp"]),
+    ("ops/_ops", "ops", panel + strict, ["ops_ts.cpp", "ops_xs.cpp", "ops_inject_ts.cpp", "module.cpp"]),
+    ("backtest/_bt", "backtest", panel + account, ["kernel.cpp", "perpetual.cpp", "module.cpp"]),
+    ("backtest/_weights", "backtest", [], ["weights.cpp"]),
+    ("backtest/_orders", "backtest", strict + parallel, ["orders_module.cpp"]),
 ]
 for name, module, flags, sources in targets:
     directory = "foundry/" + module + "/src/"
     subprocess.run(common + flags + ["-I" + directory] + [directory + source for source in sources]
-                   + ["-o", "foundry/" + name + suffix, "-lgomp", "-lm"], check=True)
+                   + ["-o", "foundry/" + name + suffix] + link, check=True)
 PY
 ```
 <!-- native-build:end -->

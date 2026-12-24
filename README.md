@@ -22,9 +22,12 @@ Calling `foundry.open()` without a file path loads the built-in US equity sample
 
 ## Installation
 
-Local computation runs on Linux, Windows WSL2, or cloud Linux notebooks. Remote clients run on Windows, macOS, or Linux without compiling C++ extensions or installing market-data libraries.
+Local computation runs on Linux, Windows WSL2, or cloud Linux notebooks. Apple Silicon Macs have an experimental CPU build. Remote clients run on Windows, macOS, or Linux without compiling C++ extensions or installing market-data libraries.
 
-Compute hosts need Python 3.12 or 3.13 with development headers (`python3-dev`), `g++` with C++17 and OpenMP (`libgomp`), and `pip>=25.1` for [pyproject.toml](pyproject.toml) dependency groups:
+Use Python 3.12 or 3.13 with development headers and `pip>=25.1` for [pyproject.toml](pyproject.toml) dependency groups.
+
+- Linux / WSL2 requires `python3-dev` and `g++` with C++17 and OpenMP (`libgomp`).
+- On Apple Silicon, use native arm64 Python 3.13, Apple Clang from Xcode Command Line Tools (`xcode-select --install`) and Homebrew OpenMP (`brew install libomp`). Set `backend="cpu"` in the example above. macOS CI runs target backtests on the bundled US equity sample and order backtests on the crypto spot sample. Equity orders require [market-bars-v2 data and execution rules](guides/data.md).
 
 ```bash
 python3 -m venv .venv
@@ -36,7 +39,7 @@ python -m pip install --group runtime
 | Environment | Install command | Packages |
 | --- | --- | --- |
 | Remote client (Windows / macOS / Linux) | `python -m pip install --group client` | `numpy`, `jsonschema` |
-| Local CPU sessions | `python -m pip install --group runtime` | `client` + `pandas`, `pyarrow`, `exchange_calendars` |
+| Local CPU sessions | `python -m pip install --group runtime` | `client` + `pandas`, `pyarrow`, `exchange_calendars`, plus `psutil` on macOS for order replay memory planning |
 | Terminal dashboard (`foundry monitor`) | `python -m pip install --group client --group monitor` | `client` + `rich` (add `--group monitor` to a compute install if needed) |
 | Local CUDA sessions | `python -m pip install --group runtime --group cuda13` | `runtime` + `cupy-cuda13x` (use `--group cuda12` on CUDA 12) |
 | Built-in GFlowNet mining on CUDA | `python -m pip install --group mining --group cuda13` | `runtime` + `torch` + `cupy-cuda13x` |
@@ -45,7 +48,7 @@ Install either `cuda12` or `cuda13` to match the host CUDA major version, not bo
 
 ### Build native C++ extensions
 
-On Linux / WSL2 / Colab hosts that run local CPU or CUDA sessions, build the C++ extensions once from the repository root. CUDA kernels are compiled by CuPy when a CUDA session opens.
+Build the C++ extensions once from the repository root in the target Python environment. On Linux CUDA hosts, CuPy compiles the GPU kernels when a CUDA session opens.
 
 <details open>
 <summary>Compile C++ extensions</summary>
@@ -54,25 +57,42 @@ On Linux / WSL2 / Colab hosts that run local CPU or CUDA sessions, build the C++
 ```bash
 python - <<'PY'
 import subprocess
+import sys
 import sysconfig
 import numpy
 
 suffix = sysconfig.get_config_var("EXT_SUFFIX")
-common = ["g++", "-std=c++17", "-fPIC", "-shared", "-Wall", "-Wextra",
-          "-Wno-unused-parameter", "-Wno-missing-field-initializers",
-          "-I" + sysconfig.get_paths()["include"], "-I" + numpy.get_include(), "-Ifoundry/include"]
+strict = ["-fno-fast-math", "-ffp-contract=off"]
+if sys.platform == "darwin":
+    omp = subprocess.check_output(["brew", "--prefix", "libomp"], text=True).strip()
+    compiler = ["clang++", "-bundle", "-undefined", "dynamic_lookup"]
+    parallel = ["-Xpreprocessor", "-fopenmp", "-I" + omp + "/include"]
+    link = ["-L" + omp + "/lib", "-Wl,-rpath," + omp + "/lib", "-lomp"]
+    native = []
+    account = strict  # Clang ignores the GCC FP pragma in perpetual.cpp.
+elif sys.platform == "linux":
+    compiler = ["g++", "-shared"]
+    parallel = ["-fopenmp"]
+    link = ["-lgomp", "-lm"]
+    native = ["-march=native"]
+    account = ["-ffast-math", "-fno-finite-math-only"]
+else:
+    raise SystemExit("Build on Linux or macOS")
+
+common = compiler + ["-std=c++17", "-fPIC", "-O3", "-Wall", "-Wextra",
+                     "-Wno-unused-parameter", "-Wno-missing-field-initializers",
+                     "-I" + sysconfig.get_paths()["include"], "-I" + numpy.get_include(), "-Ifoundry/include"]
+panel = native + ["-fno-strict-aliasing"] + parallel
 targets = [
-    ("ops/_ops", "ops", ["-O3", "-march=native", "-fno-fast-math", "-ffp-contract=off", "-fno-strict-aliasing", "-fopenmp"],
-     ["ops_ts.cpp", "ops_xs.cpp", "ops_inject_ts.cpp", "module.cpp"]),
-    ("backtest/_bt", "backtest", ["-O3", "-march=native", "-ffast-math", "-fno-finite-math-only", "-fno-strict-aliasing", "-fopenmp"],
-     ["kernel.cpp", "perpetual.cpp", "module.cpp"]),
-    ("backtest/_weights", "backtest", ["-O3"], ["weights.cpp"]),
-    ("backtest/_orders", "backtest", ["-O3", "-fno-fast-math", "-ffp-contract=off", "-fopenmp"], ["orders_module.cpp"]),
+    ("ops/_ops", "ops", panel + strict, ["ops_ts.cpp", "ops_xs.cpp", "ops_inject_ts.cpp", "module.cpp"]),
+    ("backtest/_bt", "backtest", panel + account, ["kernel.cpp", "perpetual.cpp", "module.cpp"]),
+    ("backtest/_weights", "backtest", [], ["weights.cpp"]),
+    ("backtest/_orders", "backtest", strict + parallel, ["orders_module.cpp"]),
 ]
 for name, module, flags, sources in targets:
     directory = "foundry/" + module + "/src/"
     subprocess.run(common + flags + ["-I" + directory] + [directory + source for source in sources]
-                   + ["-o", "foundry/" + name + suffix, "-lgomp", "-lm"], check=True)
+                   + ["-o", "foundry/" + name + suffix] + link, check=True)
 PY
 ```
 <!-- native-build:end -->
