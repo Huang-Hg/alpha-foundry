@@ -6,6 +6,7 @@ from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from types import ModuleType, TracebackType
 import os
+import sys
 from typing import TYPE_CHECKING, Literal, Self, cast
 
 import numpy as np
@@ -286,7 +287,7 @@ class Runtime:
         Three account-sized allocations cover live state, detached callback/audit
         views and returned measured buffers. Shared market/input panels are already
         resident and excluded. CUDA uses the same ten-percent free-memory trial
-        allowance as the target planner; host uses ten percent of available pages.
+        allowance as the target planner; host uses ten percent of available RAM.
         """
         if type(members) is not int or members < 0 or type(state_bytes) is not int or state_bytes < 0:
             raise ValueError('Replay capacity requires nonnegative member and private-state counts')
@@ -306,6 +307,10 @@ class Runtime:
             free, _ = self.backend.xp.cuda.runtime.memGetInfo()
             reusable = cast(CudaResources, self.resources).pool.free_bytes()
             budget = int((free+reusable)*.10)
+        elif sys.platform == 'darwin':
+            # Darwin lacks SC_AVPHYS_PAGES. Keep the runtime dependency out of remote clients.
+            from psutil import virtual_memory
+            budget = int(virtual_memory().available*.10)
         else:
             budget = int(os.sysconf('SC_AVPHYS_PAGES')*os.sysconf('SC_PAGE_SIZE')*.10)
         limit = budget//per_trial

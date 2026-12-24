@@ -39,7 +39,7 @@ python -m pip install --group runtime
 | 环境 | 安装命令 | 安装的第三方包 |
 | --- | --- | --- |
 | 远程客户端（Windows / macOS / Linux） | `python -m pip install --group client` | `numpy`、`jsonschema` |
-| 本地 CPU 回测与研究 | `python -m pip install --group runtime` | `client` + `pandas`、`pyarrow`、`exchange_calendars` |
+| 本地 CPU 回测与研究 | `python -m pip install --group runtime` | `client` + `pandas`、`pyarrow`、`exchange_calendars`，macOS 另装 `psutil` 用于订单回放内存规划 |
 | 终端监控面板（`foundry monitor`） | `python -m pip install --group client --group monitor` | `client` + `rich`（在计算节点上可与 `runtime` 一并安装） |
 | 本地 CUDA 回测与研究 | `python -m pip install --group runtime --group cuda13` | `runtime` + `cupy-cuda13x`（CUDA 12 环境改用 `--group cuda12`） |
 | CUDA 内置 GFlowNet 公式挖掘 | `python -m pip install --group mining --group cuda13` | `runtime` + `torch` + `cupy-cuda13x` |

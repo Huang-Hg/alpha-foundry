@@ -39,7 +39,7 @@ python -m pip install --group runtime
 | Environment | Install command | Packages |
 | --- | --- | --- |
 | Remote client (Windows / macOS / Linux) | `python -m pip install --group client` | `numpy`, `jsonschema` |
-| Local CPU sessions | `python -m pip install --group runtime` | `client` + `pandas`, `pyarrow`, `exchange_calendars` |
+| Local CPU sessions | `python -m pip install --group runtime` | `client` + `pandas`, `pyarrow`, `exchange_calendars`, plus `psutil` on macOS for order replay memory planning |
 | Terminal dashboard (`foundry monitor`) | `python -m pip install --group client --group monitor` | `client` + `rich` (add `--group monitor` to a compute install if needed) |
 | Local CUDA sessions | `python -m pip install --group runtime --group cuda13` | `runtime` + `cupy-cuda13x` (use `--group cuda12` on CUDA 12) |
 | Built-in GFlowNet mining on CUDA | `python -m pip install --group mining --group cuda13` | `runtime` + `torch` + `cupy-cuda13x` |

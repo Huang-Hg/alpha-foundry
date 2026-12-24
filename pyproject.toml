@@ -9,6 +9,7 @@ runtime = [
     "pandas>=2.0",
     "exchange_calendars>=4.13.3,<5",
     "pyarrow>=17",
+    "psutil>=6; sys_platform == 'darwin'",
 ]
 monitor = ["rich>=13"]
 # Policy models are optional; select a CUDA-enabled Torch wheel for GPU mining.
